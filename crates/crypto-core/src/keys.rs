@@ -177,6 +177,16 @@ define_key! {
     ContentKey
 }
 
+define_key! {
+    /// Passkey PRF 输出（32 字节）：由认证器派生，仅用于派生 `PasskeyWrapKey`。
+    PasskeyPrfOutput
+}
+
+define_key! {
+    /// Passkey 包裹密钥（32 字节）：由 `PasskeyPrfOutput` 与 `credential_id` 经 HKDF 派生，包裹 MK。
+    PasskeyWrapKey
+}
+
 #[cfg(test)]
 mod tests {
     use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -197,6 +207,8 @@ mod tests {
         assert_zeroize_key::<RecoveryAuthKey>();
         assert_zeroize_key::<NameKey>();
         assert_zeroize_key::<ContentKey>();
+        assert_zeroize_key::<PasskeyPrfOutput>();
+        assert_zeroize_key::<PasskeyWrapKey>();
     }
 
     #[test]

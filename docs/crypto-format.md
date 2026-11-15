@@ -52,6 +52,9 @@ rk(32B, CSPRNG) ──HKDF-SHA256──┬─▶ rk_wrap  (info: bk/v1/rk-wrap)
 MK(32B, CSPRNG)
  ├─ wrapped_mk          = AEAD(pwd_wrap, MK, aad = "bk/v1/mk")
  ├─ recovery_wrapped_mk = AEAD(rk_wrap,  MK, aad = "bk/v1/mk-recovery")
+ ├─ passkey_wrapped_mk  = AEAD(passkey_wrap, MK, aad = "bk/v1/mk-passkey|" ‖ credential_id)
+ │    其中 passkey_wrap = HKDF-SHA256(prf_output, salt = credential_id, info = "bk/v1/passkey-wrap")
+ │         prf_eval_first = SHA-256("bk/v1/passkey-prf-salt")
  ├─ name_key            = HKDF-SHA256(MK, info = "bk/v1/name-token")
  └─ 每个节点 node_key(32B, CSPRNG)
       ├─ wrapped_key    = AEAD(MK, node_key, aad = "bk/v1/node-key|" ‖ node_id)
@@ -96,16 +99,19 @@ HKDF 未显式给出 salt 时使用 RFC 5869 的“全零盐”。
 |---|---|
 | 包裹 MK（密码路径）的 AAD | `bk/v1/mk` |
 | 包裹 MK（恢复路径）的 AAD | `bk/v1/mk-recovery` |
-| 节点密钥包裹 AAD 前缀（后接 node_id） | `bk/v1/node-key|` |
-| 节点元数据 AAD 前缀（后接 node_id） | `bk/v1/node-meta|` |
-| 版本元数据 AAD 前缀（后接 version_id） | `bk/v1/ver-meta|` |
-| 文件块 AAD 前缀 | `bk/v1/chunk|` |
+| 包裹 MK（Passkey PRF 路径）的 AAD 前缀（后接 credential_id） | `bk/v1/mk-passkey\|` |
+| 节点密钥包裹 AAD 前缀（后接 node_id） | `bk/v1/node-key\|` |
+| 节点元数据 AAD 前缀（后接 node_id） | `bk/v1/node-meta\|` |
+| 版本元数据 AAD 前缀（后接 version_id） | `bk/v1/ver-meta\|` |
+| 文件块 AAD 前缀 | `bk/v1/chunk\|` |
 | HKDF info：密码包裹密钥 | `bk/v1/pwd-wrap` |
 | HKDF info：认证密钥 | `bk/v1/auth` |
 | HKDF info：名称令牌密钥 | `bk/v1/name-token` |
 | HKDF info：内容密钥 | `bk/v1/content` |
 | HKDF info：恢复包裹密钥 | `bk/v1/rk-wrap` |
 | HKDF info：恢复认证值 | `bk/v1/rk-auth` |
+| HKDF info：Passkey 包裹密钥 | `bk/v1/passkey-wrap` |
+| Passkey PRF 固定输入盐域字符串 | `bk/v1/passkey-prf-salt` |
 
 文件块 AAD 的完整拼接（按顺序，无分隔符）：
 

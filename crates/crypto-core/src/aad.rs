@@ -4,8 +4,8 @@
 //! 不同对象之间不能互相替换密文（design D5 的“域分隔”）。
 
 use crate::domain::{
-    AAD_CHUNK_PREFIX, AAD_MK, AAD_MK_RECOVERY, AAD_NODE_KEY_PREFIX, AAD_NODE_META_PREFIX,
-    AAD_VERSION_META_PREFIX,
+    AAD_CHUNK_PREFIX, AAD_MK, AAD_MK_PASSKEY_PREFIX, AAD_MK_RECOVERY, AAD_NODE_KEY_PREFIX,
+    AAD_NODE_META_PREFIX, AAD_VERSION_META_PREFIX,
 };
 use crate::ids::{ContentId, NodeId, VersionId};
 
@@ -19,6 +19,12 @@ pub fn master_key() -> &'static [u8] {
 #[must_use]
 pub fn master_key_recovery() -> &'static [u8] {
     AAD_MK_RECOVERY
+}
+
+/// 包裹 MK（Passkey PRF 路径）的 AAD：`"bk/v1/mk-passkey|" ‖ credential_id`。
+#[must_use]
+pub fn master_key_passkey(credential_id: &[u8]) -> Vec<u8> {
+    concat_prefix(AAD_MK_PASSKEY_PREFIX, credential_id)
 }
 
 /// 包裹节点密钥的 AAD：`"bk/v1/node-key|" ‖ node_id`。

@@ -79,6 +79,10 @@ pub enum CryptoError {
     #[error("content_sha256 必须是 64 位小写十六进制")]
     InvalidContentSha256,
 
+    /// Passkey 凭证 ID 为空或超出合理长度。
+    #[error("Passkey 凭证 ID 非法")]
+    InvalidPasskeyCredentialId,
+
     /// 系统随机数源不可用。
     #[error("无法获取安全随机数")]
     Randomness,

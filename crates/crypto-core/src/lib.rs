@@ -42,6 +42,7 @@ pub mod kdf;
 pub mod keys;
 pub mod mk;
 pub mod node;
+pub mod passkey;
 pub mod recovery;
 
 #[cfg(test)]
@@ -66,8 +67,8 @@ pub use kdf::{
     derive_password_keys, derive_root_key, generate_salt, parse_kdf_params,
 };
 pub use keys::{
-    AuthKey, ContentKey, KEY_LEN, MasterKey, NameKey, NodeKey, PasswordWrapKey, RecoveryAuthKey,
-    RecoveryKey, RecoveryWrapKey, RootKey,
+    AuthKey, ContentKey, KEY_LEN, MasterKey, NameKey, NodeKey, PasskeyPrfOutput, PasskeyWrapKey,
+    PasswordWrapKey, RecoveryAuthKey, RecoveryKey, RecoveryWrapKey, RootKey,
 };
 pub use mk::{
     unwrap_mk_with_password, unwrap_mk_with_recovery, wrap_mk_with_password, wrap_mk_with_recovery,
@@ -77,6 +78,9 @@ pub use node::{
     compute_name_token, decrypt_node_metadata, decrypt_version_metadata_for_content,
     derive_name_key, encrypt_node_metadata, encrypt_version_metadata, is_valid_content_sha256,
     unwrap_node_key, verify_plaintext_size, wrap_node_key,
+};
+pub use passkey::{
+    derive_passkey_wrap_key, passkey_prf_salt, unwrap_mk_with_passkey, wrap_mk_with_passkey,
 };
 pub use recovery::{
     RECOVERY_CHECKSUM_LEN, RECOVERY_DISPLAY_GROUP_SIZE, RECOVERY_KEY_LEN, RECOVERY_SYMBOL_COUNT,

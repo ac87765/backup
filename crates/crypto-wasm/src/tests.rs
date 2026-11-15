@@ -898,6 +898,33 @@ fn recovery_key_validation_does_not_require_unlock() {
     assert_eq!(error_code(&error), "invalid_recovery_key");
 }
 
+#[wasm_bindgen_test]
+fn passkey_wrap_and_unlock_roundtrip() {
+    let salt = crate::passkey_prf_salt();
+    assert_eq!(salt.as_slice(), crypto_core::passkey_prf_salt().as_slice());
+
+    let mut store = unlocked_store();
+    let prf_output = [0x55u8; 32];
+    let cred_id = b"wasm-passkey-cred-1";
+    let wrapped = store.wrap_mk_with_passkey(&prf_output, cred_id).unwrap();
+
+    // 使用同一个 MK 加密一个节点名称令牌以验证解包后的 MK 完全一致。
+    let token_before = store.name_token(NODE_ID, "hello.txt").unwrap();
+    store.lock();
+
+    // 错误 credential_id 或错误 prf_output 必须映射为 invalid_credentials。
+    let err = store
+        .unlock_with_passkey(&prf_output, b"other-cred", &wrapped)
+        .unwrap_err();
+    assert_eq!(error_code(&err), "invalid_credentials");
+
+    store
+        .unlock_with_passkey(&prf_output, cred_id, &wrapped)
+        .unwrap();
+    let token_after = store.name_token(NODE_ID, "hello.txt").unwrap();
+    assert_eq!(token_before, token_after);
+}
+
 // ---------------------------------------------------------------------------
 // 测试辅助
 // ---------------------------------------------------------------------------

@@ -21,15 +21,16 @@ use std::collections::HashMap;
 
 use crypto_core::{
     ContentHasher as CoreContentHasher, ContentId, CryptoError, KDF_SALT_LEN, KdfParams, MasterKey,
-    NodeId, NodeKey, NodeMetadata, PasswordKeys, PasswordWrapKey, RecoveryKey, VersionId,
-    VersionMetadata, compute_name_token, decrypt_chunk as core_decrypt_chunk,
+    NodeId, NodeKey, NodeMetadata, PasskeyPrfOutput, PasswordKeys, PasswordWrapKey, RecoveryKey,
+    VersionId, VersionMetadata, compute_name_token, decrypt_chunk as core_decrypt_chunk,
     decrypt_node_metadata as core_decrypt_node_metadata,
     decrypt_version_metadata_for_content as core_decrypt_version_metadata_for_content,
-    derive_content_key, derive_keys_from_password, derive_name_key, derive_recovery_keys,
-    encode_recovery_key, encrypt_chunk as core_encrypt_chunk,
+    derive_content_key, derive_keys_from_password, derive_name_key, derive_passkey_wrap_key,
+    derive_recovery_keys, encode_recovery_key, encrypt_chunk as core_encrypt_chunk,
     encrypt_node_metadata as core_encrypt_node_metadata,
     encrypt_version_metadata as core_encrypt_version_metadata, generate_salt, parse_kdf_params,
-    parse_recovery_key, unwrap_mk_with_password, unwrap_mk_with_recovery, unwrap_node_key,
+    parse_recovery_key, passkey_prf_salt as core_passkey_prf_salt, unwrap_mk_with_passkey,
+    unwrap_mk_with_password, unwrap_mk_with_recovery, unwrap_node_key, wrap_mk_with_passkey,
     wrap_mk_with_password, wrap_mk_with_recovery, wrap_node_key,
 };
 use js_sys::{Error as JsError, Reflect};
@@ -41,6 +42,12 @@ use zeroize::Zeroize;
 #[wasm_bindgen]
 pub fn ciphertext_format_version() -> u8 {
     crypto_core::CIPHERTEXT_FORMAT_VERSION
+}
+
+/// 返回 WebAuthn `prf.eval.first` 使用的固定 32 字节域分离盐。
+#[wasm_bindgen]
+pub fn passkey_prf_salt() -> Vec<u8> {
+    core_passkey_prf_salt().to_vec()
 }
 
 /// JS 安全整数上界：超过它的 `number` 不再精确。
@@ -550,6 +557,33 @@ impl KeyStore {
         let keys = derive_recovery_keys(&recovery_key)?;
         let master_key = unwrap_mk_with_recovery(&keys.rk_wrap, recovery_wrapped_mk)
             .map_err(KeyStoreError::from_recovery)?;
+        self.master_key = Some(master_key);
+        Ok(())
+    }
+
+    /// 用 Passkey PRF 输出包裹当前已解锁的 MK，仅返回密文帧 `passkey_wrapped_mk`。
+    pub fn wrap_mk_with_passkey(
+        &self,
+        prf_output: &[u8],
+        credential_id: &[u8],
+    ) -> Result<Vec<u8>, KeyStoreError> {
+        let master_key = self.require_master_key()?;
+        let prf = PasskeyPrfOutput::try_from(prf_output)?;
+        let wrap_key = derive_passkey_wrap_key(&prf, credential_id)?;
+        Ok(wrap_mk_with_passkey(&wrap_key, credential_id, master_key)?)
+    }
+
+    /// 用 Passkey PRF 输出解包 `passkey_wrapped_mk` 并解锁 `KeyStore`（MK 永不离开 WASM）。
+    pub fn unlock_with_passkey(
+        &mut self,
+        prf_output: &[u8],
+        credential_id: &[u8],
+        passkey_wrapped_mk: &[u8],
+    ) -> Result<(), KeyStoreError> {
+        let prf = PasskeyPrfOutput::try_from(prf_output)?;
+        let wrap_key = derive_passkey_wrap_key(&prf, credential_id)?;
+        let master_key = unwrap_mk_with_passkey(&wrap_key, credential_id, passkey_wrapped_mk)
+            .map_err(KeyStoreError::from_credentials)?;
         self.master_key = Some(master_key);
         Ok(())
     }

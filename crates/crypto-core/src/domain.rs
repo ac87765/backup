@@ -10,6 +10,9 @@ pub const AAD_MK: &[u8] = b"bk/v1/mk";
 /// 恢复密钥包裹密钥包裹 MK 时使用的 AAD。
 pub const AAD_MK_RECOVERY: &[u8] = b"bk/v1/mk-recovery";
 
+/// Passkey PRF 包裹 MK 的 AAD 前缀，其后拼接 credential_id 原始字节。
+pub const AAD_MK_PASSKEY_PREFIX: &[u8] = b"bk/v1/mk-passkey|";
+
 /// 节点密钥包裹的 AAD 前缀，其后拼接 node_id（UUID 规范小写字符串）。
 pub const AAD_NODE_KEY_PREFIX: &[u8] = b"bk/v1/node-key|";
 
@@ -40,6 +43,12 @@ pub const HKDF_INFO_RK_WRAP: &[u8] = b"bk/v1/rk-wrap";
 /// HKDF info：从恢复密钥派生认证值。
 pub const HKDF_INFO_RK_AUTH: &[u8] = b"bk/v1/rk-auth";
 
+/// HKDF info：从 Passkey PRF 输出派生包裹密钥（salt 为 credential_id）。
+pub const HKDF_INFO_PASSKEY_WRAP: &[u8] = b"bk/v1/passkey-wrap";
+
+/// Passkey PRF 固定输入盐的域字符串（输入给 SHA-256 得到 32 字节 `eval.first`）。
+pub const PASSKEY_PRF_SALT_DOMAIN: &[u8] = b"bk/v1/passkey-prf-salt";
+
 /// 全部域分隔字符串的清单。
 ///
 /// 用于文档一致性测试（`docs/crypto-format.md` 必须逐字包含这些值），
@@ -57,4 +66,7 @@ pub const ALL_DOMAIN_STRINGS: &[&[u8]] = &[
     HKDF_INFO_CONTENT,
     HKDF_INFO_RK_WRAP,
     HKDF_INFO_RK_AUTH,
+    AAD_MK_PASSKEY_PREFIX,
+    HKDF_INFO_PASSKEY_WRAP,
+    PASSKEY_PRF_SALT_DOMAIN,
 ];
