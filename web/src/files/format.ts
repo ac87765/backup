@@ -22,6 +22,13 @@ export function formatBytes(bytes: number | null): string {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`
 }
 
+export function formatSpeed(bytesPerSecond: number): string {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
+    return '0 B/s'
+  }
+  return `${formatBytes(Math.round(bytesPerSecond))}/s`
+}
+
 export function formatTimestamp(value: string | null): string {
   if (!value) {
     return '—'

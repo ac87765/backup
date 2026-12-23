@@ -1149,6 +1149,8 @@ export class TransferClient implements TransferWorkerApi {
     const count = session.chunk_count
     const totalBytes = file.size
     const confirmed = new Set<number>()
+    let confirmedChunks = 0
+    let confirmedBytes = 0
     let completedChunks = 0
     let completedBytes = 0
 
@@ -1184,14 +1186,18 @@ export class TransferClient implements TransferWorkerApi {
     const request = <T>(path: string, init: { method: string; body?: string }) =>
       this.request<T>(path, init, retryContext)
 
-    const confirmedResponse = await request<ConfirmedChunksResponse>(
-      `/api/v1/upload-sessions/${encodeURIComponent(record.sessionId)}/chunks`,
-      { method: 'GET' },
-    )
-    for (const chunk of confirmedResponse.items) {
-      confirmed.add(chunk.idx)
-      completedChunks += 1
-      completedBytes += plaintextBytesForCiphertext(chunk.declared_size)
+    if (session.confirmed_chunks > 0) {
+      const confirmedResponse = await request<ConfirmedChunksResponse>(
+        `/api/v1/upload-sessions/${encodeURIComponent(record.sessionId)}/chunks`,
+        { method: 'GET' },
+      )
+      for (const chunk of confirmedResponse.items) {
+        confirmed.add(chunk.idx)
+        confirmedChunks += 1
+        confirmedBytes += plaintextBytesForCiphertext(chunk.declared_size)
+      }
+      completedChunks = confirmedChunks
+      completedBytes = Math.min(totalBytes, confirmedBytes)
     }
 
     const missing: number[] = []
@@ -1210,6 +1216,8 @@ export class TransferClient implements TransferWorkerApi {
         const successful: ConfirmChunkItemInput[] = []
         const failed: number[] = []
         let lastError: TransferErrorPayload | null = null
+        let batchUploadedChunks = 0
+        let batchUploadedBytes = 0
 
         await mapWithConcurrency(batch, MAX_UPLOAD_CONCURRENCY, async (index) => {
           await this.checkpoint(control, () => report('paused'))
@@ -1237,6 +1245,16 @@ export class TransferClient implements TransferWorkerApi {
               retryContext,
             )
             successful.push(uploaded)
+            batchUploadedChunks += 1
+            batchUploadedBytes += plaintextBytesForCiphertext(
+              uploaded.declared_size,
+            )
+            completedChunks = confirmedChunks + batchUploadedChunks
+            completedBytes = Math.min(
+              totalBytes,
+              confirmedBytes + batchUploadedBytes,
+            )
+            report('uploading')
           } catch (error) {
             failed.push(index)
             lastError = error as TransferErrorPayload
@@ -1255,8 +1273,8 @@ export class TransferClient implements TransferWorkerApi {
               result.declared_size !== undefined &&
               result.declared_size !== null
             ) {
-              completedChunks += 1
-              completedBytes += plaintextBytesForCiphertext(result.declared_size)
+              confirmedChunks += 1
+              confirmedBytes += plaintextBytesForCiphertext(result.declared_size)
             } else {
               failed.push(result.idx)
               lastError = transferError(
@@ -1265,6 +1283,8 @@ export class TransferClient implements TransferWorkerApi {
               )
             }
           }
+          completedChunks = confirmedChunks
+          completedBytes = Math.min(totalBytes, confirmedBytes)
           report('uploading')
         }
 

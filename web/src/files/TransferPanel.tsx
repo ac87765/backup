@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Folder, X } from 'lucide-react'
 
 import {
@@ -14,7 +14,11 @@ import type {
   TransferStatus,
 } from '../worker/types'
 import type { FolderJobStatus, FolderJobView } from './folder-job'
-import { formatBytes } from './format'
+import { formatBytes, formatSpeed } from './format'
+import {
+  TransferSpeedTracker,
+  type ActiveTransferSample,
+} from './transfer-speed'
 
 /** 主线程可见的队列项（不含密钥、明文或密文）。 */
 export interface TransferItemView {
@@ -123,14 +127,14 @@ function isFolderActive(status: FolderJobStatus): boolean {
 }
 
 function folderPercent(job: FolderJobView): number {
-  if (job.totalFiles > 0) {
-    return Math.min(100, Math.round((job.doneFiles / job.totalFiles) * 100))
-  }
   if (job.totalBytes > 0) {
     return Math.min(
       100,
       Math.round((job.completedBytes / job.totalBytes) * 100),
     )
+  }
+  if (job.totalFiles > 0) {
+    return Math.min(100, Math.round((job.doneFiles / job.totalFiles) * 100))
   }
   return job.status === 'done' ? 100 : 0
 }
@@ -153,6 +157,50 @@ export function TransferPanel({
   const [closed, setClosed] = useState(false)
   const [closing, setClosing] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const speedTrackerRef = useRef<TransferSpeedTracker | null>(null)
+  const [speeds, setSpeeds] = useState<Map<string, number | null>>(
+    () => new Map(),
+  )
+
+  const activeSamples = useMemo<ActiveTransferSample[]>(() => {
+    const samples: ActiveTransferSample[] = []
+    for (const job of folderJobs) {
+      if (job.status === 'running') {
+        samples.push({ id: `folder:${job.id}`, bytes: job.completedBytes })
+      }
+    }
+    for (const item of items) {
+      if (item.status === 'uploading' || item.status === 'downloading') {
+        samples.push({ id: `item:${item.localId}`, bytes: item.completedBytes })
+      }
+    }
+    return samples
+  }, [folderJobs, items])
+
+  const activeSamplesRef = useRef<ActiveTransferSample[]>(activeSamples)
+  useEffect(() => {
+    activeSamplesRef.current = activeSamples
+    if (!speedTrackerRef.current) {
+      speedTrackerRef.current = new TransferSpeedTracker()
+    }
+    setSpeeds(speedTrackerRef.current.update(activeSamples))
+  }, [activeSamples])
+
+  const hasActiveSamples = activeSamples.length > 0
+  useEffect(() => {
+    if (!hasActiveSamples) {
+      return
+    }
+    const timer = window.setInterval(() => {
+      if (!speedTrackerRef.current) {
+        return
+      }
+      setSpeeds(speedTrackerRef.current.update(activeSamplesRef.current))
+    }, 1_000)
+    return () => {
+      window.clearInterval(timer)
+    }
+  }, [hasActiveSamples])
 
   const closePanel = () => {
     setClosing(true)
@@ -290,6 +338,10 @@ export function TransferPanel({
         <ul className="max-h-72 overflow-y-auto border-t border-line">
           {folderJobs.map((job) => {
             const percent = folderPercent(job)
+            const speed =
+              job.status === 'running'
+                ? (speeds.get(`folder:${job.id}`) ?? null)
+                : null
             const isExpanded = expanded.has(job.id)
             const visibleChildren = job.children.filter(
               (child) =>
@@ -321,6 +373,11 @@ export function TransferPanel({
                       {job.totalBytes > 0
                         ? ` · ${formatBytes(job.completedBytes)} / ${formatBytes(job.totalBytes)}`
                         : ''}
+                      {speed !== null ? (
+                        <span data-testid="folder-job-speed">
+                          {` · ${formatSpeed(speed)}`}
+                        </span>
+                      ) : null}
                     </p>
                   </div>
                 </div>
@@ -455,6 +512,10 @@ export function TransferPanel({
                 : Boolean(item.downloadId)) &&
               (active || paused)
             const percent = itemPercent(item)
+            const speed =
+              item.status === 'uploading' || item.status === 'downloading'
+                ? (speeds.get(`item:${item.localId}`) ?? null)
+                : null
             const detail =
               item.totalBytes > 0
                 ? `${formatBytes(item.completedBytes)} / ${formatBytes(item.totalBytes)}`
@@ -485,6 +546,11 @@ export function TransferPanel({
                     <p className="mt-0.5 text-xs leading-5 text-ink-600">
                       {STATUS_LABELS[item.status]}
                       {detail ? ` · ${detail}` : ''}
+                      {speed !== null ? (
+                        <span data-testid="transfer-speed">
+                          {` · ${formatSpeed(speed)}`}
+                        </span>
+                      ) : null}
                     </p>
                   </div>
                 </div>

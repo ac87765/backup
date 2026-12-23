@@ -635,4 +635,40 @@ describe('TransferClient', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('新上传会话跳过多余的已确认块查询，并按分块实时上报进度', async () => {
+    const { client, server } = setup()
+    const paths: string[] = []
+    const originalFetch = server.fetch
+    const spyFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      const method = init?.method ?? 'GET'
+      paths.push(`${method} ${url}`)
+      return originalFetch(input, init)
+    }
+    const spyClient = new TransferClient(
+      (client as unknown as { backend: Promise<never> }).backend,
+      (client as unknown as { fileClient: FileClient }).fileClient,
+      { store: new MemoryUploadStore(), fetchImpl: spyFetch },
+    )
+
+    // 3 块（9 MiB）：应在 confirm 之前逐块上报进度。
+    const size = 2 * CHUNK_PLAINTEXT_SIZE + 1024 * 1024
+    const file = makeFile(size, 'multi.bin')
+    const progressChunks: number[] = []
+    await spyClient.uploadFile(ROOT_ID, file, (progress) => {
+      if (progress.status === 'uploading') {
+        progressChunks.push(progress.completedChunks)
+      }
+    })
+
+    // 新会话 confirmed_chunks === 0，不应发 GET .../chunks。
+    expect(
+      paths.some((entry) => entry.startsWith('GET ') && entry.endsWith('/chunks')),
+    ).toBe(false)
+    // 3 个分块应产生中间进度（1、2、3），而不只是 0 和 3。
+    expect(progressChunks).toContain(1)
+    expect(progressChunks).toContain(2)
+    expect(progressChunks).toContain(3)
+  })
 })

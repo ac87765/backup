@@ -193,4 +193,40 @@ describe('TransferPanel', () => {
     await user.click(screen.getByTestId('folder-job-retry'))
     expect(retryRender.onRetryFolder).toHaveBeenCalledWith(failed)
   })
+
+  it('进行中的文件夹与单文件传输在字节推进时显示实时速率', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-23T15:00:00Z'))
+      const job = folderJob({
+        completedBytes: 0,
+        totalBytes: 10 * 1024 * 1024,
+      })
+      const single = item({
+        localId: 'single-1',
+        completedBytes: 0,
+        totalBytes: 10 * 1024 * 1024,
+      })
+      const { rerender, ...props } = renderPanel([single], [job])
+      expect(screen.queryByTestId('folder-job-speed')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('transfer-speed')).not.toBeInTheDocument()
+
+      vi.setSystemTime(new Date('2026-12-23T15:00:02Z'))
+      rerender(
+        <TransferPanel
+          {...props}
+          items={[{ ...single, completedBytes: 4 * 1024 * 1024 }]}
+          folderJobs={[{ ...job, completedBytes: 6 * 1024 * 1024 }]}
+        />,
+      )
+      expect(screen.getByTestId('folder-job-speed')).toHaveTextContent(
+        '3.0 MiB/s',
+      )
+      expect(screen.getByTestId('transfer-speed')).toHaveTextContent(
+        '2.0 MiB/s',
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -24,6 +24,8 @@ import {
 /** 与 crypto-core/transfer-client 一致：4 MiB 明文 + 每块 41 字节帧开销。 */
 const CHUNK_PLAINTEXT_SIZE = 4 * 1024 * 1024
 const CHUNK_FRAME_OVERHEAD = 41
+/** 默认文件级并发数：提升大量小文件时的链路利用率，同时远低于服务端每分钟限流。 */
+export const DEFAULT_FOLDER_UPLOAD_CONCURRENCY = 6
 
 function projectedSize(size: number): number {
   return size + Math.max(1, Math.ceil(size / CHUNK_PLAINTEXT_SIZE)) * CHUNK_FRAME_OVERHEAD
@@ -252,7 +254,10 @@ export class FolderUploadJob {
     this.parentId = options.parentId
     this.api = options.api
     this.providedUsage = options.usage
-    this.concurrency = Math.max(1, options.concurrency ?? 3)
+    this.concurrency = Math.max(
+      1,
+      options.concurrency ?? DEFAULT_FOLDER_UPLOAD_CONCURRENCY,
+    )
     this.onUpdate = options.onUpdate
     this.totalFiles = options.task.files.length
     this.totalBytes = options.task.totalBytes
